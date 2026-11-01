@@ -73,12 +73,18 @@
         return m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6];
     }
 
-    // "Friday, October 2" for a YYYY-MM-DD day, in the device's local zone.
+    // "Friday, 02/10/2026" for a YYYY-MM-DD day: weekday, then day/month/year
+    // (Damiano, 1 November: photo groups on a timecard read as day of the week,
+    // day/month/year). Built from the parts, not the locale, so every phone and
+    // laptop shows the same thing.
+    var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     function dayLabel(day) {
         if (!day) return '';
-        var d = new Date(day + 'T00:00:00');
+        var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(day);
+        if (!m) return day;
+        var d = new Date(+m[1], +m[2] - 1, +m[3]);
         if (isNaN(d.getTime())) return day;
-        return d.toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' });
+        return WEEKDAYS[d.getDay()] + ', ' + m[3] + '/' + m[2] + '/' + m[1];
     }
 
     window.PhotoDate = { readTakenAt: readTakenAt, fromBuffer: fromBuffer, dayLabel: dayLabel };

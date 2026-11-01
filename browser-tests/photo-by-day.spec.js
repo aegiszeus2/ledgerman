@@ -44,10 +44,10 @@ test.describe('time entry photos grouped by day', () => {
 
         const g = await dayGroups(page);
         expect(g.map(x => x.day)).toEqual(['2026-10-02', '2026-10-03', 'unknown']);
-        expect(g[0].title).toBe('Friday, October 2');
+        expect(g[0].title).toBe('Friday, 02/10/2026');
         expect(g[0].count).toBe('2 photos');
         expect(g[0].times).toEqual(['09:30', '14:05']);
-        expect(g[1].title).toBe('Saturday, October 3');
+        expect(g[1].title).toBe('Saturday, 03/10/2026');
         expect(g[1].count).toBe('1 photo');
         expect(g[2].title).toBe('Date not in photo');
         expect(g[2].note).toContain('No date inside the photo');
@@ -62,7 +62,7 @@ test.describe('time entry photos grouped by day', () => {
         let g = await dayGroups(page);
         expect(g[0].day).toBe('2026-10-02');
         expect(g[0].mismatch).toBe(true);
-        expect(g[0].note).toContain('Saturday, October 3');
+        expect(g[0].note).toContain('Saturday, 03/10/2026');
         expect(g[1].mismatch).toBe(false);
 
         await page.fill('#teDate', '2026-10-02');
@@ -70,7 +70,7 @@ test.describe('time entry photos grouped by day', () => {
         g = await dayGroups(page);
         expect(g[0].mismatch).toBe(false);
         expect(g[1].mismatch).toBe(true);
-        expect(g[1].note).toContain('Friday, October 2');
+        expect(g[1].note).toContain('Friday, 02/10/2026');
     });
 
     test('removing a photo removes only that photo and its day block empties out', async ({ page }) => {

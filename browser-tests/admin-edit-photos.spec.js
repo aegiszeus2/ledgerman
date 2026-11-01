@@ -69,7 +69,7 @@ test.describe('admin Edit Submission: photos', () => {
         const g = await groups(page);
         expect(g).toHaveLength(1);
         expect(g[0].day).toBe('2026-10-02');
-        expect(g[0].title).toBe('Friday, October 2');
+        expect(g[0].title).toBe('Friday, 02/10/2026');
         expect(g[0].count).toBe('2 photos');
         expect(g[0].mismatch).toBe(false);
         expect(g[0].ids).toEqual(['phA', 'phB']);
@@ -88,7 +88,7 @@ test.describe('admin Edit Submission: photos', () => {
         let g = await groups(page);
         expect(g.map(x => x.day)).toEqual(['2026-10-02', '2026-10-03', 'unknown']);
         expect(g[0].mismatch).toBe(true);
-        expect(g[0].note).toContain('Saturday, October 3');
+        expect(g[0].note).toContain('Saturday, 03/10/2026');
         expect(g[1].mismatch).toBe(false);
         expect(g[2].title).toBe('Date not in photo');
         expect(g[2].note).toContain('No date inside the photo');
@@ -98,7 +98,7 @@ test.describe('admin Edit Submission: photos', () => {
         g = await groups(page);
         expect(g[0].mismatch).toBe(false);
         expect(g[1].mismatch).toBe(true);
-        expect(g[1].note).toContain('Friday, October 2');
+        expect(g[1].note).toContain('Friday, 02/10/2026');
     });
 
     test('removing a photo removes only that one', async ({ page }) => {
