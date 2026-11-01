@@ -953,6 +953,39 @@ window.AdminApprovals = {
         const existingEquip     = Array.isArray(sub.equipmentEntries) ? sub.equipmentEntries : [];
         const equipListHtml     = existingEquip.map(function(eq) { return equipRowHtml(eq); }).join('');
 
+        // ── On-site employees (Damiano, 1 November: the worker's own form lets a
+        // supervisor tick who was with them, this page did not, so a crew picked
+        // wrong could never be corrected). Same checkbox list as the create form.
+        const originalCrewIds = (function() {
+            const out = [], seen = {};
+            (Array.isArray(sub.employeesPresent) ? sub.employeesPresent : []).forEach(function(x) {
+                const wid = String((x && x.id) ? x.id : (x || ''));
+                if (wid && !seen[wid]) { seen[wid] = true; out.push(wid); }
+            });
+            return out;
+        })();
+        const crewPicked = {};
+        originalCrewIds.forEach(function(id) { crewPicked[id] = true; });
+        // Active crew to choose from, plus anyone already on the card who has since
+        // been deactivated, so an unrelated edit never silently drops them.
+        const crewChoices = allWorkers.filter(function(w) {
+            return (w.status || 'Active') === 'Active' || crewPicked[String(w.id)];
+        });
+        const crewListHtml = crewChoices.map(function(w) {
+            const wid     = String(w.id);
+            const checked = crewPicked[wid] ? ' checked' : '';
+            const note    = ((w.status || 'Active') !== 'Active')
+                ? 'no longer active'
+                : ((w.role && w.role !== 'Worker') ? w.role : '');
+            const badge   = note
+                ? '<span style="font-size:.72rem;color:var(--text2);margin-left:auto">' + Utils.escapeHtml(note) + '</span>'
+                : '';
+            return '<label style="display:flex;align-items:center;gap:10px;padding:7px 4px;border-bottom:1px solid var(--border,#e0e0e0);cursor:pointer">' +
+                       '<input type="checkbox" class="edit-crew-chk" value="' + Utils.escapeHtml(wid) + '"' + checked + ' style="width:18px;height:18px;flex:none">' +
+                       '<span>' + Utils.escapeHtml(w.name || wid) + '</span>' + badge +
+                   '</label>';
+        }).join('');
+
         const impactOptionsHtml = '<option value="">— None —</option>' + self._impactCodes.map(function(ic) {
             const label = ic.code ? '[' + ic.code + '] ' + ic.name : ic.name;
             return '<option value="' + Utils.escapeHtml(ic.id) + '"' + (ic.id === sub.impactCodeId ? ' selected' : '') + '>' + Utils.escapeHtml(label) + '</option>';
@@ -1079,6 +1112,14 @@ window.AdminApprovals = {
                         <input type="text" class="form-control" id="editUnitOfMeasure" value="${Utils.escapeHtml(sub.unitOfMeasure || '')}" placeholder="e.g. sq ft">
                     </div>
                 </div>
+            </fieldset>
+
+            <fieldset style="border:1px solid var(--border,#e0e0e0);border-radius:6px;padding:12px 14px;margin-bottom:14px">
+                <legend style="font-size:.8rem;font-weight:600;color:var(--text2);padding:0 6px">On-Site Employees</legend>
+                <div style="font-size:.78rem;color:var(--text2);margin-bottom:8px">Who was on site with this worker that day. This is the same list the worker ticks on their own form, and it feeds the day's field report.</div>
+                ${crewListHtml
+                    ? '<div id="editCrewList" style="max-height:230px;overflow-y:auto;border:1px solid var(--border,#e0e0e0);border-radius:8px;padding:0 10px">' + crewListHtml + '</div>'
+                    : '<div style="font-size:.82rem;color:var(--text2)">No employees to select.</div>'}
             </fieldset>
 
             <fieldset style="border:1px solid var(--border,#e0e0e0);border-radius:6px;padding:12px 14px;margin-bottom:14px">
@@ -1389,6 +1430,21 @@ window.AdminApprovals = {
                 impactBillableStatus:    newImpactCode ? q('#editImpactBillable').value : null,
                 impactDescription:       newImpactCode ? q('#editImpactDesc').value.trim() : null,
             };
+
+            // On-site employees: send the set only when it actually changed, so an
+            // edit to something else leaves no crew line in the card's edit history.
+            const crewBox = q('#editCrewList');
+            if (crewBox) {
+                const picked = [];
+                crewBox.querySelectorAll('.edit-crew-chk:checked').forEach(function(c) { picked.push(c.value); });
+                const sortedNew = picked.slice().sort().join('|');
+                const sortedOld = originalCrewIds.slice().sort().join('|');
+                if (isCreate) {
+                    if (picked.length) fields.employeesPresent = picked;
+                } else if (sortedNew !== sortedOld) {
+                    fields.employeesPresent = picked;
+                }
+            }
 
             const ovRow = q('#editOverlapRow');
             if (ovRow && ovRow.style.display !== 'none') {
