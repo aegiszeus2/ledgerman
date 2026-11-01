@@ -241,7 +241,7 @@ window.AdminPayroll = {
             const net = sl.net;
             const saved = {};
             sl.allocations.forEach(function(a) { saved[String(a.runId)] = a.amount; });
-            const earlier = (openBy[String(l.workerId)] || []).filter(function(p) { return p.periodEnd < r.periodStart; }).map(function(p) {
+            const earlier = (openBy[String(l.workerId)] || []).filter(function(p) { return self._isEarlierPeriod(p, r.periodStart); }).map(function(p) {
                 const kind = p.overpaid > 0.005 ? 'over' : 'owed';
                 const was = saved[String(p.runId)] || 0;
                 return { runId: p.runId, periodStart: p.periodStart, periodEnd: p.periodEnd, since: p.since, kind: kind,
@@ -357,7 +357,7 @@ window.AdminPayroll = {
         const owedBy = self._openPeriodsByWorker();
         Object.keys(owedBy).forEach(function(wid) {
             if (byWorker[wid]) return;
-            if (!owedBy[wid].some(function(p) { return p.periodEnd < d.periodStart && p.owed > 0.005; })) return;
+            if (!owedBy[wid].some(function(p) { return self._isEarlierPeriod(p, d.periodStart) && p.owed > 0.005; })) return;
             const w = AppData.getWorker(wid);
             byWorker[wid] = {
                 workerId: wid,
@@ -376,13 +376,13 @@ window.AdminPayroll = {
             l.deductions = self._openDeductions(l.workerId).map(function(dd) {
                 return { deductionId: dd.id, description: dd.description || dd.type || 'Deduction', type: dd.type || '', remaining: self._remaining(dd), amount: self._remaining(dd), apply: true };
             });
-            // Only periods that ENDED BEFORE this one starts. Going back to record an old
-            // period can never see a balance from a later one.
+            // Only periods that BEGAN BEFORE this one starts (see _isEarlierPeriod). Going
+            // back to record an old period can never see a balance from a later one.
             // An earlier period still OWED gets a "pay toward it now" box starting at zero.
             // An earlier period OVERPAID gets a "recover now" box that starts at the full
             // overpayment (capped by this period's net), since it comes off the next pay.
             const net = self._lineNet(l);
-            l.earlier = (owedBy[l.workerId] || []).filter(function(p) { return p.periodEnd < d.periodStart; }).map(function(p) {
+            l.earlier = (owedBy[l.workerId] || []).filter(function(p) { return self._isEarlierPeriod(p, d.periodStart); }).map(function(p) {
                 const kind = p.overpaid > 0.005 ? 'over' : 'owed';
                 const bal = kind === 'over' ? p.overpaid : p.owed;
                 return { runId: p.runId, periodStart: p.periodStart, periodEnd: p.periodEnd, since: p.since, kind: kind, balance: bal, reason: p.reason || '',
@@ -448,7 +448,7 @@ window.AdminPayroll = {
                     allocs = [];
                     if (surplus > 0.005) {
                         const older = Object.keys(periods).map(function(k) { return periods[k]; })
-                            .filter(function(p) { return p.workerId === wid && p.periodEnd < r.periodStart && self._round2(p.net - p.ownPaid - p.receivedTotal) > 0.005; })
+                            .filter(function(p) { return p.workerId === wid && self._isEarlierPeriod(p, r.periodStart) && self._round2(p.net - p.ownPaid - p.receivedTotal) > 0.005; })
                             .sort(function(a, b) { return String(a.periodEnd).localeCompare(String(b.periodEnd)); });
                         older.forEach(function(p) {
                             if (surplus <= 0.005) return;
@@ -511,6 +511,16 @@ window.AdminPayroll = {
     _savedLine(r, l) {
         const self = this;
         return self._ledger().lines[self._pkey(r.id, l.workerId)] || { net: self._num(l.net), ownPaid: self._num(l.net), shortfall: 0, overpaid: 0, adjustReason: '', shortReason: '', allocations: [], allocationsTotal: 0, allocationsPaid: 0, allocationsRecovered: 0, paid: self._num(l.net) };
+    },
+    // Is this open period EARLIER than a run whose period starts on `periodStart`?
+    // An earlier period is one that BEGAN before this one begins. It is deliberately not
+    // "ended before this one begins": a catch-up period covering several weeks overlaps
+    // the weekly periods around it, and its open balance has to stay payable on the next
+    // run instead of disappearing because its end date reaches into that run. Going back
+    // to record an old period still cannot see a balance from a later one, because a
+    // later period also starts later.
+    _isEarlierPeriod(p, periodStart) {
+        return String(p.periodStart || '') < String(periodStart || '');
     },
     // Every period not settled (still owed, or overpaid), keyed by worker, oldest first.
     _openPeriodsByWorker() { return this._openPeriodsByWorkerIn(null); },
