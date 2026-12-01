@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!--
+  harness-assistant.html — isolated test bed for the AI assistant's create_timecard action.
+  Loads js/ai-assistant.js against a stub AppData and a stub fetch: no login, no network, no
+  real company data. The relay reply is canned, so the only thing under test is what the
+  action writes. Used by assistant-timecard-submission.spec.js.
+-->
+<html lang="en">
+<head><meta charset="UTF-8"><title>assistant harness</title></head>
+<body>
+<script>
+window.__saved   = [];   // every saveEntityAsync(entity, item) call
+window.__fetched = [];   // every fetch url, so a direct timecard post cannot hide
+window.__workers = [{ id: 'w1', name: 'Kosta S', role: 'Worker' }];
+window.__projects = [{ id: 'p1', name: 'Yard Work 4062', status: 'Active' }];
+window.AppData = {
+    API_BASE: 'http://api.test',
+    getJwt: function () { return 'test-jwt'; },
+    getWorkers: function () { return window.__workers; },
+    getWorker: function (id) { return window.__workers.filter(function (w) { return w.id === id; })[0] || null; },
+    getProjects: function () { return window.__projects; },
+    getProject: function (id) { return window.__projects.filter(function (p) { return p.id === id; })[0] || null; },
+    getClients: function () { return []; },
+    getSubtasks: function () { return []; },
+    getSubmissions: function () { return []; },
+    getExpenses: function () { return []; },
+    getEquipment: function () { return []; },
+    getInvoices: function () { return []; },
+    generateId: function () { return 'id' + Math.random().toString(36).slice(2, 10); },
+    saveEntityAsync: function (entity, item) {
+        window.__saved.push({ entity: entity, item: item });
+        return Promise.resolve(item);
+    },
+};
+window.App = { currentUser: { type: 'admin', name: 'Damiano' }, currentView: 'approvals', navigate: function () {} };
+window.Utils = { showToast: function (m, k) { window.__toast = { message: m, kind: k }; } };
+window.fetch = function (url, opts) {
+    var u = String(url);
+    window.__fetched.push({ url: u, method: (opts && opts.method) || 'GET', body: (opts && opts.body) || '' });
+    if (u.indexOf('/api/ai/chat') !== -1) {
+        return Promise.resolve(new Response(JSON.stringify({
+            reply: 'Logged it.',
+            actions: [{ type: 'create_timecard', data: window.__action }],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    return Promise.resolve(new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+};
+sessionStorage.setItem('ledgeman_jwt', 'test-jwt');
+</script>
+<script src="../js/ai-assistant.js"></script>
+<script>window.AIAssistant.init(); window.AIAssistant.open();</script>
+</body>
+</html>

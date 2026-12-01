@@ -288,41 +288,64 @@ window.AIAssistant = (function () {
                     }
 
                 } else if (type === 'create_timecard') {
-                    // Timecards are NOT entities — write directly to the dedicated
-                    // /api/timecards endpoint (auth'd). Lands in status='pending' server-side.
-                    var tcToken = sessionStorage.getItem('ledgeman_jwt') || '';
-                    var tcApiBase = (window.AppData && AppData.API_BASE) ||
-                        (window.location.hostname === 'localhost' ? 'http://localhost:5001' : 'https://app.ledgerman.org');
-                    var tcBody = {
-                        workerId:     data.workerId,
-                        projectId:    data.projectId,
-                        date:         data.date || new Date().toISOString().slice(0, 10),
-                        regularHours: data.regularHours,
-                        otHours:      data.otHours || 0,
-                        dtHours:      data.dtHours || 0,
-                        shift:        data.shift || 'Day',
-                        costCode:     data.costCode || '',
-                        notes:        data.notes || ''
-                    };
-                    if (!tcBody.workerId || !tcBody.projectId || tcBody.regularHours == null) {
+                    // ONE WAY IN (30 November 2026). Time is saved as a crew submission, the same
+                    // record js/worker/timeentry.js writes, and the server mirrors that submission
+                    // onto the timecards table itself (upsert_timecard_from_submission), so the card
+                    // still reaches the approvals queue as Pending.
+                    // Before this, the action posted straight to /api/timecards, which created a card
+                    // with no submission behind it. Time Approvals saves an edit through
+                    // /api/submissions/<id>/admin-edit, so those cards rendered with no Edit button
+                    // and could not be corrected at approval. Twenty four of them had to be paired
+                    // by hand. Keep this on the submissions path.
+                    var tcWorker = (AppData.getWorker && data.workerId) ? AppData.getWorker(data.workerId) : null;
+                    var tcHours  = parseFloat(data.regularHours);
+                    if (!data.workerId || !data.projectId || isNaN(tcHours)) {
                         results.push({ type: type, label: '⚠️ Timecard needs worker, project, and hours' });
                     } else {
-                        var tcWho = data.workerName || tcBody.workerId;
-                        fetch(tcApiBase + '/api/timecards', {
-                            method:  'POST',
-                            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tcToken },
-                            body:    JSON.stringify(tcBody)
-                        })
-                        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
-                        .then(function (res) {
-                            if (!res.ok) {
-                                console.error('[AIAssistant] create_timecard failed:', res.d);
-                            } else if (window.App && App.navigate && App.currentView) {
+                        var tcSub = {
+                            id:             _genId('sub'),
+                            workerId:       data.workerId,
+                            workerName:     data.workerName || (tcWorker ? tcWorker.name : ''),
+                            projectId:      data.projectId,
+                            date:           data.date || new Date().toISOString().slice(0, 10),
+                            startTime:      data.startTime || '',
+                            endTime:        data.endTime || '',
+                            subtaskId:      data.subtaskId || null,
+                            subtaskName:    data.subtaskName || '',
+                            rateType:       'Hourly',
+                            hours:          tcHours,
+                            otHours:        parseFloat(data.otHours) || 0,
+                            dtHours:        parseFloat(data.dtHours) || 0,
+                            flatRate:       null,
+                            description:    data.notes || data.description || '',
+                            photoIds:       [],
+                            expenses:       [],
+                            equipmentEntries: [],
+                            status:         'Pending',
+                            submittedAt:    new Date().toISOString(),
+                            rejectionReason: null,
+                            entryMethod:    'Assistant',
+                            // Never invented here: an unexplained overlap is refused by the server
+                            // and the refusal is shown to whoever asked, same as the crew app.
+                            overlapReason:  ''
+                        };
+                        if (data.shift)    tcSub.shift    = data.shift;
+                        if (data.costCode) tcSub.costCode = data.costCode;
+                        var tcWho = tcSub.workerName || tcSub.workerId;
+                        var tcSave = (typeof AppData.saveEntityAsync === 'function')
+                            ? AppData.saveEntityAsync('submissions', tcSub)
+                            : Promise.resolve(AppData.saveSubmission(tcSub));
+                        tcSave.then(function () {
+                            if (window.App && App.navigate && App.currentView) {
                                 setTimeout(function () { App.navigate(App.currentView); }, 300);
                             }
                         })
-                        .catch(function (e) { console.error('[AIAssistant] create_timecard error:', e); });
-                        results.push({ type: type, label: '✅ Timecard queued for approval: ' + tcWho + ' — ' + tcBody.regularHours + 'h' });
+                        .catch(function (e) {
+                            console.error('[AIAssistant] create_timecard error:', e);
+                            var tcMsg = (e && e.message) || 'Could not save the time entry.';
+                            if (window.Utils && Utils.showToast) Utils.showToast(tcMsg, 'error');
+                        });
+                        results.push({ type: type, label: '✅ Timecard queued for approval: ' + tcWho + ' — ' + tcSub.hours + 'h' });
                     }
 
                 } else if (type === 'navigate_to') {
